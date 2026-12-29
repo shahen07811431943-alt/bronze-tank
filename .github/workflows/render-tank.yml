@@ -1,0 +1,37 @@
+name: Build bronze tank
+
+on:
+  push:
+    branches: ["tank/**", "main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxi6 libxkbcommon0 libsm6 libxxf86vm1 libxrender1 libgl1
+
+      - name: Install Blender 4.2 LTS
+        run: |
+          curl -fsSL -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz
+          tar -xJf blender.tar.xz
+          echo "$GITHUB_WORKSPACE/blender-4.2.0-linux-x64" >> "$GITHUB_PATH"
+
+      - name: Build the tank
+        run: |
+          mkdir -p output
+          OUT_PATH=output/tank_bronze.glb blender -b -P scripts/build_tank.py
+
+      - name: Upload model
+        uses: actions/upload-artifact@v4
+        with:
+          name: tank-bronze
+          path: output/tank_bronze.glb
