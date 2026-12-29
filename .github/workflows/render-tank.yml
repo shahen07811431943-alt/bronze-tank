@@ -1,12 +1,15 @@
-name: Build bronze tank
+name: Build and render bronze tank
 
 on:
   push:
     branches: ["tank/**", "main"]
+    paths-ignore:
+      - "renders/**"
+      - "output/**"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -25,13 +28,23 @@ jobs:
           tar -xJf blender.tar.xz
           echo "$GITHUB_WORKSPACE/blender-4.2.0-linux-x64" >> "$GITHUB_PATH"
 
-      - name: Build the tank
+      - name: Build the tank and render preview
         run: |
-          mkdir -p output
-          OUT_PATH=output/tank_bronze.glb blender -b -P scripts/build_tank.py
+          mkdir -p output renders
+          OUT_PATH=output/tank_bronze.glb PNG_PATH=renders/tank_bronze.png blender -b -P scripts/build_tank.py
 
-      - name: Upload model
+      - name: Upload model and render
         uses: actions/upload-artifact@v4
         with:
           name: tank-bronze
-          path: output/tank_bronze.glb
+          path: |
+            output/tank_bronze.glb
+            renders/tank_bronze.png
+
+      - name: Commit render to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add renders/tank_bronze.png
+          git commit -m "Update bronze tank render [skip ci]" || echo "No changes"
+          git push

@@ -3,6 +3,7 @@ import math
 import os
 
 OUT = os.environ.get("OUT_PATH", "output/tank_bronze.glb")
+PNG = os.environ.get("PNG_PATH", "renders/tank_bronze.png")
 
 # Start from an empty scene
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -58,3 +59,37 @@ cylinder("Muzzle", (3.2, 0, 1.45), (0, math.radians(90), 0), 0.17, 0.25)
 os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB")
 print(f"Exported: {OUT}")
+
+# ---- Render a preview image ----
+# Dark studio background
+world = bpy.data.worlds.new("Studio")
+world.use_nodes = True
+bg = world.node_tree.nodes["Background"]
+bg.inputs["Color"].default_value = (0.04, 0.05, 0.07, 1.0)
+bg.inputs["Strength"].default_value = 1.0
+bpy.context.scene.world = world
+
+# Sun light
+bpy.ops.object.light_add(type="SUN", location=(4, -4, 8))
+sun = bpy.context.object
+sun.data.energy = 4.0
+sun.rotation_euler = (math.radians(45), 0, math.radians(45))
+
+# Camera looking at the tank
+bpy.ops.object.camera_add(location=(7.5, -7.5, 4.5),
+                          rotation=(math.radians(68), 0, math.radians(45)))
+cam = bpy.context.object
+bpy.context.scene.camera = cam
+
+# Cycles on CPU (works on headless runners without a GPU)
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.device = "CPU"
+scene.cycles.samples = 64
+scene.render.resolution_x = 1280
+scene.render.resolution_y = 720
+scene.render.image_settings.file_format = "PNG"
+os.makedirs(os.path.dirname(PNG) or ".", exist_ok=True)
+scene.render.filepath = PNG
+bpy.ops.render.render(write_still=True)
+print(f"Rendered: {PNG}")
