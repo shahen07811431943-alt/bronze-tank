@@ -2,13 +2,13 @@ import bpy
 import math
 import os
 
-OUT = os.environ.get("OUT_PATH", "output/tank_bronze.glb")
-PNG = os.environ.get("PNG_PATH", "renders/tank_bronze.png")
+OUT = os.environ.get("OUT_PATH", "output/tank_abrams_bronze.glb")
+PNG = os.environ.get("PNG_PATH", "renders/tank_abrams_bronze.png")
 
 # Start from an empty scene
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
-# Bronze material: metallic, warm copper-brown color, medium-low roughness
+# Bronze material (kept as requested)
 bronze = bpy.data.materials.new("Bronze")
 bronze.use_nodes = True
 bsdf = bronze.node_tree.nodes.get("Principled BSDF")
@@ -20,11 +20,12 @@ def assign(obj):
     obj.data.materials.append(bronze)
     return obj
 
-def box(name, loc, half_size):
+def box(name, loc, half, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_cube_add(location=loc)
     o = bpy.context.object
     o.name = name
-    o.scale = half_size
+    o.scale = half
+    o.rotation_euler = rot
     return assign(o)
 
 def cylinder(name, loc, rot, radius, depth):
@@ -34,34 +35,49 @@ def cylinder(name, loc, rot, radius, depth):
     o.name = name
     return assign(o)
 
-# Hull
-box("Hull", (0, 0, 0.6), (2.0, 1.2, 0.4))
-# Front slope (glacis) for a more tank-like silhouette
-slope = box("Glacis", (1.6, 0, 0.9), (0.6, 1.1, 0.3))
-slope.rotation_euler = (0, math.radians(-25), 0)
+R90 = math.radians(90)
 
-# Tracks on both sides
-for side, y in (("L", -1.5), ("R", 1.5)):
-    box(f"Track_{side}", (0, y, 0.35), (2.1, 0.3, 0.35))
-    for i, x in enumerate([-1.6, -0.8, 0.0, 0.8, 1.6]):
-        cylinder(f"Wheel_{side}_{i}", (x, y * 1.05, 0.35),
-                 (math.radians(90), 0, 0), 0.22, 0.22)
+# ---- Lower hull (long, low, wide) ----
+box("Hull", (0, 0, 0.75), (3.0, 1.5, 0.35))
+# Sloped front glacis
+box("Glacis", (2.7, 0, 0.95), (1.0, 1.5, 0.25), (0, math.radians(28), 0))
+# Rear engine deck
+box("EngineDeck", (-2.6, 0, 1.25), (1.0, 1.5, 0.12))
 
-# Turret and cupola
-cylinder("Turret", (0, 0, 1.45), (0, 0, 0), 0.95, 0.6)
-cylinder("Cupola", (-0.3, 0.3, 1.9), (0, 0, 0), 0.25, 0.2)
+# ---- Tracks (outside the hull) and road wheels ----
+for side, y in (("L", -1.85), ("R", 1.85)):
+    box(f"Track_{side}", (0, y, 0.45), (3.2, 0.3, 0.4))
+    for i, x in enumerate([-2.4, -1.44, -0.48, 0.48, 1.44, 2.4]):
+        cylinder(f"Road_{side}_{i}", (x, y * 1.18, 0.4), (R90, 0, 0), 0.35, 0.3)
+    # Drive sprocket at rear, idler at front
+    cylinder(f"Sprocket_{side}", (-3.0, y * 1.18, 0.5), (R90, 0, 0), 0.4, 0.3)
+    cylinder(f"Idler_{side}", (3.0, y * 1.18, 0.5), (R90, 0, 0), 0.38, 0.3)
+    # Side skirts above the tracks
+    box(f"Skirt_{side}", (0, y * 0.9, 1.05), (2.9, 0.08, 0.22))
 
-# Main gun barrel along +X, with a muzzle brake
-cylinder("Barrel", (1.9, 0, 1.45), (0, math.radians(90), 0), 0.12, 2.6)
-cylinder("Muzzle", (3.2, 0, 1.45), (0, math.radians(90), 0), 0.17, 0.25)
+# ---- Turret (low, wide, angular) ----
+box("Turret", (-0.3, 0, 1.75), (1.5, 1.15, 0.35))
+# Sloped front of turret
+box("TurretFront", (0.9, 0, 1.9), (0.5, 1.1, 0.25), (0, math.radians(20), 0))
+# Bustle at the rear
+box("Bustle", (-1.85, 0, 1.85), (0.4, 1.1, 0.3))
+# Commander cupola
+cylinder("Cupola", (-0.2, -0.5, 2.2), (0, 0, 0), 0.3, 0.25)
+# Smoke grenade launcher blocks on each side
+for side, y in (("L", -1.2), ("R", 1.2)):
+    box(f"Smoke_{side}", (0.4, y, 2.0), (0.2, 0.1, 0.1))
 
-# Export as GLB so it can be opened in any 3D viewer
+# ---- Main gun (120mm style) along +X ----
+box("Mantlet", (1.6, 0, 1.85), (0.35, 0.35, 0.25))
+cylinder("Barrel", (3.0, 0, 1.85), (0, R90, 0), 0.09, 3.6)
+cylinder("MuzzleBrake", (4.85, 0, 1.85), (0, R90, 0), 0.13, 0.4)
+
+# ---- Export GLB ----
 os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB")
 print(f"Exported: {OUT}")
 
-# ---- Render a preview image ----
-# Dark studio background
+# ---- Render preview ----
 world = bpy.data.worlds.new("Studio")
 world.use_nodes = True
 bg = world.node_tree.nodes["Background"]
@@ -69,16 +85,28 @@ bg.inputs["Color"].default_value = (0.04, 0.05, 0.07, 1.0)
 bg.inputs["Strength"].default_value = 1.0
 bpy.context.scene.world = world
 
-# Sun light
-bpy.ops.object.light_add(type="SUN", location=(4, -4, 8))
-sun = bpy.context.object
-sun.data.energy = 4.0
-sun.rotation_euler = (math.radians(45), 0, math.radians(45))
+# Key light and fill light
+bpy.ops.object.light_add(type="SUN", location=(6, -6, 10))
+key = bpy.context.object
+key.data.energy = 4.0
+key.rotation_euler = (math.radians(50), 0, math.radians(35))
 
-# Camera looking at the tank
-bpy.ops.object.camera_add(location=(7.5, -7.5, 4.5),
-                          rotation=(math.radians(68), 0, math.radians(45)))
+bpy.ops.object.light_add(type="SUN", location=(-6, 6, 4))
+fill = bpy.context.object
+fill.data.energy = 1.2
+fill.rotation_euler = (math.radians(70), 0, math.radians(-130))
+
+# Target empty at the tank center, camera tracks it from a side-front angle
+bpy.ops.object.empty_add(location=(0.4, 0, 1.0))
+target = bpy.context.object
+target.name = "Target"
+
+bpy.ops.object.camera_add(location=(10.5, -9.5, 4.2))
 cam = bpy.context.object
+con = cam.constraints.new(type="TRACK_TO")
+con.target = target
+con.track_axis = "TRACK_NEGATIVE_Z"
+con.up_axis = "UP_Y"
 bpy.context.scene.camera = cam
 
 # Cycles on CPU (works on headless runners without a GPU)
